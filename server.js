@@ -264,5 +264,9 @@ app.get('/api/cooldown', authMiddleware, (req, res) => {
   res.json(db.prepare(`SELECT * FROM CooldownLogs WHERE userId = ? ORDER BY createdAt DESC`).all(req.user.id));
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`BetWise API running on http://localhost:${PORT}`));
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 5000;
+  app.listen(PORT, () => console.log(`BetWise API running on http://localhost:${PORT}`));
+}
+
+module.exports = app;

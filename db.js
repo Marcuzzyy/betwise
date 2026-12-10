@@ -1,7 +1,12 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 
-const db = new Database(path.join(__dirname, 'betwise.db'));
+// Use /tmp on Vercel (writable), local folder on your PC
+const dbPath = process.env.VERCEL
+  ? path.join('/tmp', 'betwise.db')
+  : path.join(__dirname, 'betwise.db');
+
+const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
 
 db.exec(`
