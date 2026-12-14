@@ -254,14 +254,46 @@ app.post('/api/notifications/read', authMiddleware, (req, res) => {
 });
 
 // ---- COOLDOWN ----
+function getActiveCooldown(userId) {
+  return db.prepare(`
+    SELECT id, days, reason, createdAt,
+      datetime(createdAt, '+' || days || ' days') AS endsAt
+    FROM CooldownLogs
+    WHERE userId = ?
+      AND datetime(createdAt, '+' || days || ' days') > CURRENT_TIMESTAMP
+    ORDER BY endsAt DESC
+    LIMIT 1
+  `).get(userId);
+}
+
 app.post('/api/cooldown', authMiddleware, (req, res) => {
-  const { days = 3, reason = '' } = req.body || {};
-  db.prepare(`INSERT INTO CooldownLogs (userId, days, reason) VALUES (?,?,?)`).run(req.user.id, days, reason);
+  const body = req.body || {};
+  const days = body.days === undefined ? 3 : Number(body.days);
+  const reason = body.reason === undefined ? '' : body.reason;
+  if (!Number.isInteger(days) || days < 1 || days > 30) {
+    return res.status(400).json({ error: 'Cooldown duration must be between 1 and 30 whole days.' });
+  }
+  if (typeof reason !== 'string' || reason.length > 200) {
+    return res.status(400).json({ error: 'Cooldown reason must be 200 characters or fewer.' });
+  }
+  const activeCooldown = getActiveCooldown(req.user.id);
+  if (activeCooldown) {
+    return res.status(409).json({ error: `A cooldown is already active until ${activeCooldown.endsAt} UTC.` });
+  }
+
+  db.prepare(`INSERT INTO CooldownLogs (userId, days, reason) VALUES (?,?,?)`)
+    .run(req.user.id, days, reason.trim());
   res.json({ ok: true });
 });
 
 app.get('/api/cooldown', authMiddleware, (req, res) => {
-  res.json(db.prepare(`SELECT * FROM CooldownLogs WHERE userId = ? ORDER BY createdAt DESC`).all(req.user.id));
+  res.json(db.prepare(`
+    SELECT id, days, reason, createdAt,
+      datetime(createdAt, '+' || days || ' days') AS endsAt
+    FROM CooldownLogs
+    WHERE userId = ?
+    ORDER BY createdAt DESC
+  `).all(req.user.id));
 });
 
 if (!process.env.VERCEL) {
